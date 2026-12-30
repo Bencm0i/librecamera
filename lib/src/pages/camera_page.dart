@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -508,6 +509,11 @@ class _CameraPageState extends State<CameraPage>
                       );
                     },
                   ),
+                  _savePathWidget(
+                    enabled:
+                        _cameraController?.value.isRecordingVideo == false &&
+                        _timerStopwatch.elapsedTicks <= 1,
+                  ),
                   _settingsWidget(
                     enabled:
                         _cameraController?.value.isRecordingVideo == false &&
@@ -605,6 +611,107 @@ class _CameraPageState extends State<CameraPage>
         },
       ),
     );
+  }
+
+  // Shortcuts to predefined destination folders.
+  Widget _savePathWidget({required bool enabled}) {
+    return AnimatedRotation(
+      duration: const Duration(milliseconds: 400),
+      turns: MediaQuery.orientationOf(context) == .portrait ? 0 : 0.25,
+      child: IconButton(
+        color: Colors.white,
+        disabledColor: Colors.white24,
+        iconSize: 32,
+        icon: const Icon(Icons.folder_open),
+        tooltip: AppLocalizations.of(context)!.savePath,
+        onPressed: enabled ? _showFolders : null,
+      ),
+    );
+  }
+
+  Future<void> _showFolders() async {
+    HapticFeedback.heavyImpact().ignore();
+    final folders = Preferences.getFolders();
+    final current = Preferences.getSavePath();
+
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: StatefulBuilder(
+          builder: (sheetContext, setSheetState) => ListView(
+            shrinkWrap: true,
+            children: [
+              for (final entry in folders.entries.toList())
+                ListTile(
+                  leading: Icon(
+                    entry.value == current ? Icons.check : Icons.folder,
+                  ),
+                  title: Text(entry.key),
+                  subtitle: Text(entry.value),
+                  onTap: () => Navigator.pop(sheetContext, entry.value),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () async {
+                      folders.remove(entry.key);
+                      await Preferences.setFolders(folders);
+                      setSheetState(() {});
+                    },
+                  ),
+                ),
+              ListTile(
+                leading: const Icon(Icons.add),
+                title: const Text('Ajouter un dossier'),
+                onTap: () => Navigator.pop(sheetContext, ''),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+
+    var path = choice;
+    if (choice.isEmpty) {
+      final directory = await FilePicker.platform.getDirectoryPath();
+      if (directory == null || !mounted) return;
+
+      var name = directory.split('/').last;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Nom du raccourci'),
+          content: TextFormField(
+            initialValue: name,
+            autofocus: true,
+            onChanged: (value) => name = value,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Annuler'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || name.trim().isEmpty) return;
+
+      folders[name.trim()] = directory;
+      await Preferences.setFolders(folders);
+      path = directory;
+    }
+
+    await Preferences.setSavePath(path);
+    if (!mounted) return;
+    await _refreshGalleryImages();
+    if (!mounted) return;
+
+    setState(() {});
+    showSnackbar(text: path);
   }
 
   Widget _settingsWidget({required bool enabled}) {

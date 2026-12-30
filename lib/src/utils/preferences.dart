@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:camera/camera.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:librecamera/src/globals.dart';
@@ -32,6 +33,13 @@ class Preferences {
       _preferences.setBool(prefOnboardingCompleted, complete);
   static bool getOnBoardingComplete() =>
       _preferences.getBool(prefOnboardingCompleted) ?? false;
+
+  static Map<String, String> getFolders() => Map<String, String>.from(
+    jsonDecode(_preferences.getString('folders') ?? '{}') as Map,
+  );
+
+  static Future<void> setFolders(Map<String, String> folders) async =>
+      _preferences.setString('folders', jsonEncode(folders));
 
   // Save Path
   static Future<void> setSavePath(String path) async =>
