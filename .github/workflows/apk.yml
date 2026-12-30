@@ -1,0 +1,28 @@
+name: APK perso
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Clé de signature stable (facultatif)
+        env:
+          KEY: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$KEY" ]; then
+            mkdir -p ~/.android
+            echo "$KEY" | base64 -d > ~/.android/debug.keystore
+          fi
+      - run: flutter/bin/flutter pub get
+      - run: flutter/bin/flutter build apk --release --split-per-abi --target-platform android-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: librecamera-perso
+          path: build/app/outputs/flutter-apk/*.apk
